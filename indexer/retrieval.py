@@ -1,7 +1,5 @@
 import os
 import sqlite3
-import chromadb
-from sentence_transformers import SentenceTransformer
 
 
 def _read_file_lines(repo_root: str, file_path: str, start_line: int, end_line: int) -> str:
@@ -27,14 +25,16 @@ class RetrievalEngine:
         with open(model_file) as f:
             model_name = f.read().strip()
 
+        from sentence_transformers import SentenceTransformer
         self.model = SentenceTransformer(model_name)
 
+        import chromadb
         chroma_path = os.path.join(data_dir, "chroma")
         client = chromadb.PersistentClient(path=chroma_path)
         self.collection = client.get_collection("code_units")
 
         graph_db = os.path.join(data_dir, "graph.db")
-        self.conn = sqlite3.connect(graph_db)
+        self.conn = sqlite3.connect(graph_db, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
 
     def close(self):

@@ -1,0 +1,123 @@
+{
+  "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__1d90db61",
+  "problem_statement": "Subclassed SkyCoord gives misleading attribute access message\nI'm trying to subclass `SkyCoord`, and add some custom properties. This all seems to be working fine, but when I have a custom property (`prop` below) that tries to access a non-existent attribute (`random_attr`) below, the error message is misleading because it says `prop` doesn't exist, where it should say `random_attr` doesn't exist.\r\n\r\n```python\r\nimport astropy.coordinates as coord\r\n\r\n\r\nclass custom_coord(coord.SkyCoord):\r\n    @property\r\n    def prop(self):\r\n        return self.random_attr\r\n\r\n\r\nc = custom_coord('00h42m30s', '+41d12m00s', frame='icrs')\r\nc.prop\r\n```\r\n\r\nraises\r\n```\r\nTraceback (most recent call last):\r\n  File \"test.py\", line 11, in <module>\r\n    c.prop\r\n  File \"/Users/dstansby/miniconda3/lib/python3.7/site-packages/astropy/coordinates/sky_coordinate.py\", line 600, in __getattr__\r\n    .format(self.__class__.__name__, attr))\r\nAttributeError: 'custom_coord' object has no attribute 'prop'\r\n```\n",
+  "repo_url": "https://github.com/astropy/astropy.git",
+  "base_commit": "1a4462d72eb03f30dc83a879b1dd57aac8b2c18b",
+  "tool_calls": [
+    {
+      "tool": "search_code",
+      "args": {
+        "query": "SkyCoord.__getattr__",
+        "k": 1
+      },
+      "result": {
+        "results": [
+          {
+            "rank": 1,
+            "qualified_name": "astropy.coordinates.sky_coordinate.SkyCoord.__getattr__",
+            "score": 0.7022,
+            "node_type": "method",
+            "summary": "Overrides getattr to return coordinates that this can be transformed\r\n        to, based on the alias attr in the primary",
+            "lines": 32,
+            "file": "astropy/coordinates/sky_coordinate.py",
+            "start_line": 869,
+            "end_line": 900
+          }
+        ]
+      }
+    },
+    {
+      "tool": "get_chunk",
+      "args": {
+        "qualified_name": "astropy.coordinates.sky_coordinate.SkyCoord.__getattr__"
+      },
+      "result": {
+        "status": "ok",
+        "qualified_name": "astropy.coordinates.sky_coordinate.SkyCoord.__getattr__",
+        "location": {
+          "file": "astropy/coordinates/sky_coordinate.py",
+          "start": 869,
+          "end": 900
+        },
+        "node_type": "method",
+        "docstring": "Overrides getattr to return coordinates that this can be transformed\r\n        to, based on the alias attr in the primary transform graph.",
+        "code": "    def __getattr__(self, attr):\n        \"\"\"\n        Overrides getattr to return coordinates that this can be transformed\n        to, based on the alias attr in the primary transform graph.\n        \"\"\"\n        if \"_sky_coord_frame\" in self.__dict__:\n            if self._is_name(attr):\n                return self  # Should this be a deepcopy of self?\n\n            # Anything in the set of all possible frame_attr_names is handled\n            # here. If the attr is relevant for the current frame then delegate\n            # to self.frame otherwise get it from self._<attr>.\n            if attr in frame_transform_graph.frame_attributes:\n                if attr in self.frame.frame_attributes:\n                    return getattr(self.frame, attr)\n                else:\n                    return getattr(self, \"_\" + attr, None)\n\n            # Some attributes might not fall in the above category but still\n            # are available through self._sky_coord_frame.\n            if not attr.startswith(\"_\") and hasattr(self._sky_coord_frame, attr):\n                return getattr(self._sky_coord_frame, attr)\n\n            # Try to interpret as a new frame for transforming.\n            frame_cls = frame_transform_graph.lookup_name(attr)\n            if frame_cls is not None and self.frame.is_transformable_to(frame_cls):\n                return self.transform_to(attr)\n\n        # Fail\n        raise AttributeError(\n            f\"'{self.__class__.__name__}' object has no attribute '{attr}'\"\n        )\n",
+        "neighbors": {
+          "CONTAINS": null,
+          "CONTAINED_IN": "astropy.coordinates.sky_coordinate.SkyCoord",
+          "INHERITS": null,
+          "INHERITED_BY": null,
+          "OVERRIDES": null,
+          "OVERRIDDEN_BY": null,
+          "CALLS": [
+            "astropy.coordinates.sky_coordinate.SkyCoord._is_name",
+            "astropy.coordinates.sky_coordinate.SkyCoord.transform_to"
+          ],
+          "CALLED_BY": null,
+          "INSTANTIATES": null,
+          "INSTANTIATED_BY": null,
+          "IMPORTS": null,
+          "IMPORTED_BY": null,
+          "RETURNS": null,
+          "PARAMETER_TYPE": null,
+          "RAISES": null,
+          "DECORATED_BY": null,
+          "PART_OF": null,
+          "NEXT": null,
+          "PREV": null
+        }
+      }
+    }
+  ],
+  "final_text": "\n\nIn the user's example, when `c.prop` is called, and `prop` internally tries to access `self.random_attr`, the `AttributeError` for `random_attr` is caught by `SkyCoord.__getattr__`. Since `random_attr` doesn't match any of the special cases in `__getattr__`, the method falls through to this generic error, incorrectly reporting that `prop` (the original `attr` passed to `__getattr__`) does not exist, instead of `random_attr`.",
+  "retrieved_spans": [
+    {
+      "file": "astropy/coordinates/sky_coordinate.py",
+      "start_line": 869,
+      "end_line": 900,
+      "source": "search_code",
+      "qualified_name": "astropy.coordinates.sky_coordinate.SkyCoord.__getattr__"
+    }
+  ],
+  "gold_context": [
+    {
+      "file": "astropy/coordinates/sky_coordinate.py",
+      "start_line": 862,
+      "end_line": 868,
+      "content": "    def _is_name(self, string):\n        \"\"\"\n        Returns whether a string is one of the aliases for the frame.\n        \"\"\"\n        return self.frame.name == string or (\n            isinstance(self.frame.name, list) and string in self.frame.name\n        )"
+    },
+    {
+      "file": "astropy/coordinates/sky_coordinate.py",
+      "start_line": 869,
+      "end_line": 883,
+      "content": "    def __getattr__(self, attr):\n        \"\"\"\n        Overrides getattr to return coordinates that this can be transformed\n        to, based on the alias attr in the primary transform graph.\n        \"\"\"\n        if \"_sky_coord_frame\" in self.__dict__:\n            if self._is_name(attr):\n                return self  # Should this be a deepcopy of self?\n\n            # Anything in the set of all possible frame_attr_names is handled\n            # here. If the attr is relevant for the current frame then delegate\n            # to self.frame otherwise get it from self._<attr>.\n            if attr in frame_transform_graph.frame_attributes:\n                if attr in self.frame.frame_attributes:\n                    return getattr(self.frame, attr)\n                else:\n                    return getattr(self, \"_\" + attr, None)\n\n            # Some attributes might not fall in the above category but still\n            # are available through self._sky_coord_frame."
+    },
+    {
+      "file": "astropy/coordinates/sky_coordinate.py",
+      "start_line": 887,
+      "end_line": 894,
+      "content": "            if not attr.startswith(\"_\") and hasattr(self._sky_coord_frame, attr):\n                return getattr(self._sky_coord_frame, attr)\n\n            # Try to interpret as a new frame for transforming.\n            frame_cls = frame_transform_graph.lookup_name(attr)\n            if frame_cls is not None and self.frame.is_transformable_to(frame_cls):\n                return self.transform_to(attr)"
+    },
+    {
+      "file": "astropy/coordinates/sky_coordinate.py",
+      "start_line": 894,
+      "end_line": 903,
+      "content": "            if frame_cls is not None and self.frame.is_transformable_to(frame_cls):\n                return self.transform_to(attr)\n\n        # Fail\n        raise AttributeError(\n            f\"'{self.__class__.__name__}' object has no attribute '{attr}'\"\n        )\n\n    def __setattr__(self, attr, val):\n        # This is to make anything available through __getattr__ immutable"
+    },
+    {
+      "file": "astropy/coordinates/sky_coordinate.py",
+      "start_line": 902,
+      "end_line": 916,
+      "content": "    def __setattr__(self, attr, val):\n        # This is to make anything available through __getattr__ immutable\n        if \"_sky_coord_frame\" in self.__dict__:\n            if self._is_name(attr):\n                raise AttributeError(f\"'{attr}' is immutable\")\n\n            if not attr.startswith(\"_\") and hasattr(self._sky_coord_frame, attr):\n                setattr(self._sky_coord_frame, attr, val)\n                return\n\n            frame_cls = frame_transform_graph.lookup_name(attr)\n            if frame_cls is not None and self.frame.is_transformable_to(frame_cls):\n                raise AttributeError(f\"'{attr}' is immutable\")\n\n        if attr in frame_transform_graph.frame_attributes:\n            # All possible frame attributes can be set, but only via a private\n            # variable.  See __getattr__ above.\n            super().__setattr__(\"_\" + attr, val)"
+    }
+  ],
+  "metrics": {
+    "hit_at_1": true,
+    "hit_at_3": true,
+    "hit_at_5": true,
+    "recall_at_5": 0.6,
+    "mrr": 1.0,
+    "num_tool_calls": 2,
+    "turns": 3
+  }
+}

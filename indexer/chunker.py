@@ -405,7 +405,7 @@ def build_chunks(
     units: list[dict],
     graph_db_path: str,
 ) -> list[dict]:
-    conn = sqlite3.connect(graph_db_path)
+    conn = sqlite3.connect(graph_db_path, check_same_thread=False)
     conn.execute("PRAGMA journal_mode=WAL")
 
     # Pre-build lookup

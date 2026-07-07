@@ -1,0 +1,337 @@
+{
+  "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__88e1ffd3",
+  "problem_statement": "requests.get is ALWAYS sending content length\nHi,\n\nIt seems like that request.get always adds 'content-length' header to the request.\nI think that the right behavior is not to add this header automatically in GET requests or add the possibility to not send it.\n\nFor example http://amazon.com returns 503 for every get request that contains 'content-length' header.\n\nThanks,\n\nOren\n\n",
+  "repo_url": "https://github.com/psf/requests.git",
+  "base_commit": "22623bd8c265b78b161542663ee980738441c307",
+  "tool_calls": [
+    {
+      "tool": "search_code",
+      "args": {
+        "query": "requests.get"
+      },
+      "result": {
+        "results": [
+          {
+            "rank": 1,
+            "qualified_name": "test_requests.RequestsTestCase.test_unicode_get",
+            "score": 0.6129,
+            "node_type": "method",
+            "summary": "",
+            "lines": 7,
+            "file": "test_requests.py",
+            "start_line": 234,
+            "end_line": 240
+          },
+          {
+            "rank": 2,
+            "qualified_name": "requests.api.get",
+            "score": 0.5888,
+            "node_type": "function",
+            "summary": "Sends a GET request. Returns :class:`Response` object.\r\n\r\n    :param url: URL for the new :class:`Request` object.\r\n    ",
+            "lines": 9,
+            "file": "requests/api.py",
+            "start_line": 47,
+            "end_line": 55
+          },
+          {
+            "rank": 3,
+            "qualified_name": "requests.cookies.RequestsCookieJar.get",
+            "score": 0.572,
+            "node_type": "method",
+            "summary": "Dict-like get() that also supports optional domain and path args in\r\n        order to resolve naming collisions from usi",
+            "lines": 8,
+            "file": "requests/cookies.py",
+            "start_line": 153,
+            "end_line": 160
+          },
+          {
+            "rank": 4,
+            "qualified_name": "test_requests.RequestsTestCase.test_HTTP_200_OK_GET_ALTERNATIVE",
+            "score": 0.5485,
+            "node_type": "method",
+            "summary": "",
+            "lines": 7,
+            "file": "test_requests.py",
+            "start_line": 76,
+            "end_line": 82
+          },
+          {
+            "rank": 5,
+            "qualified_name": "requests.sessions.Session.get",
+            "score": 0.5408,
+            "node_type": "method",
+            "summary": "Sends a GET request. Returns :class:`Response` object.\r\n\r\n        :param url: URL for the new :class:`Request` object.\r\n",
+            "lines": 9,
+            "file": "requests/sessions.py",
+            "start_line": 300,
+            "end_line": 308
+          }
+        ]
+      }
+    },
+    {
+      "tool": "get_chunk",
+      "args": {
+        "qualified_name": "requests.api.get"
+      },
+      "result": {
+        "status": "ok",
+        "qualified_name": "requests.api.get",
+        "location": {
+          "file": "requests/api.py",
+          "start": 47,
+          "end": 55
+        },
+        "node_type": "function",
+        "docstring": "Sends a GET request. Returns :class:`Response` object.\r\n\r\n    :param url: URL for the new :class:`Request` object.\r\n    :param \\*\\*kwargs: Optional arguments that ``request`` takes.",
+        "code": "def get(url, **kwargs):\n    \"\"\"Sends a GET request. Returns :class:`Response` object.\n\n    :param url: URL for the new :class:`Request` object.\n    :param \\*\\*kwargs: Optional arguments that ``request`` takes.\n    \"\"\"\n\n    kwargs.setdefault('allow_redirects', True)\n    return request('get', url, **kwargs)\n",
+        "neighbors": {
+          "CONTAINS": null,
+          "CONTAINED_IN": "requests.api",
+          "INHERITS": null,
+          "INHERITED_BY": null,
+          "OVERRIDES": null,
+          "OVERRIDDEN_BY": null,
+          "CALLS": "requests.api.request",
+          "CALLED_BY": null,
+          "INSTANTIATES": null,
+          "INSTANTIATED_BY": null,
+          "IMPORTS": null,
+          "IMPORTED_BY": null,
+          "RETURNS": null,
+          "PARAMETER_TYPE": null,
+          "RAISES": null,
+          "DECORATED_BY": null,
+          "PART_OF": null,
+          "NEXT": null,
+          "PREV": null
+        }
+      }
+    },
+    {
+      "tool": "get_chunk",
+      "args": {
+        "qualified_name": "requests.api.request"
+      },
+      "result": {
+        "status": "ok",
+        "qualified_name": "requests.api.request",
+        "location": {
+          "file": "requests/api.py",
+          "start": 17,
+          "end": 44
+        },
+        "node_type": "function",
+        "docstring": "Constructs and sends a :class:`Request <Request>`.\r\n    Returns :class:`Response <Response>` object.\r\n\r\n    :param method: method for the new :class:`Request` object.\r\n    :param url: URL for the new :class:`Request` object.\r\n    :param params: (optional) Dictionary or bytes to be sent in the query string for the :class:`Request`.\r\n    :param data: (optional) Dictionary, bytes, or file-like object to send in the body of the :class:`Request`.\r\n    :param headers: (optional) Dictionary of HTTP Headers to send with the :class:`Request`.\r\n    :param cookies: (optional) Dict or CookieJar object to send with the :class:`Request`.\r\n    :param files: (optional) Dictionary of 'name': file-like-objects (or {'name': ('filename', fileobj)}) for multipart encoding upload.\r\n    :param auth: (optional) Auth tuple to enable Basic/Digest/Custom HTTP Auth.\r\n    :param timeout: (optional) Float describing the timeout of the request.\r\n    :param allow_redirects: (optional) Boolean. Set to True if POST/PUT/DELETE redirect following is allowed.\r\n    :param proxies: (optional) Dictionary mapping protocol to the URL of the proxy.\r\n    :param verify: (optional) if ``True``, the SSL cert will be verified. A CA_BUNDLE path can also be provided.\r\n    :param stream: (optional) if ``False``, the response content will be immediately downloaded.\r\n    :param cert: (optional) if String, path to ssl client cert file (.pem). If Tuple, ('cert', 'key') pair.\r\n\r\n    Usage::\r\n\r\n      >>> import requests\r\n      >>> req = requests.request('GET', 'http://httpbin.org/get')\r\n      <Response [200]>",
+        "code": "def request(method, url, **kwargs):\n    \"\"\"Constructs and sends a :class:`Request <Request>`.\n    Returns :class:`Response <Response>` object.\n\n    :param method: method for the new :class:`Request` object.\n    :param url: URL for the new :class:`Request` object.\n    :param params: (optional) Dictionary or bytes to be sent in the query string for the :class:`Request`.\n    :param data: (optional) Dictionary, bytes, or file-like object to send in the body of the :class:`Request`.\n    :param headers: (optional) Dictionary of HTTP Headers to send with the :class:`Request`.\n    :param cookies: (optional) Dict or CookieJar object to send with the :class:`Request`.\n    :param files: (optional) Dictionary of 'name': file-like-objects (or {'name': ('filename', fileobj)}) for multipart encoding upload.\n    :param auth: (optional) Auth tuple to enable Basic/Digest/Custom HTTP Auth.\n    :param timeout: (optional) Float describing the timeout of the request.\n    :param allow_redirects: (optional) Boolean. Set to True if POST/PUT/DELETE redirect following is allowed.\n    :param proxies: (optional) Dictionary mapping protocol to the URL of the proxy.\n    :param verify: (optional) if ``True``, the SSL cert will be verified. A CA_BUNDLE path can also be provided.\n    :param stream: (optional) if ``False``, the response content will be immediately downloaded.\n    :param cert: (optional) if String, path to ssl client cert file (.pem). If Tuple, ('cert', 'key') pair.\n\n    Usage::\n\n      >>> import requests\n      >>> req = requests.request('GET', 'http://httpbin.org/get')\n      <Response [200]>\n    \"\"\"\n\n    session = sessions.Session()\n    return session.request(method=method, url=url, **kwargs)\n",
+        "neighbors": {
+          "CONTAINS": null,
+          "CONTAINED_IN": "requests.api",
+          "INHERITS": null,
+          "INHERITED_BY": null,
+          "OVERRIDES": null,
+          "OVERRIDDEN_BY": null,
+          "CALLS": null,
+          "CALLED_BY": [
+            "requests.api.get",
+            "requests.api.options",
+            "requests.api.head",
+            "requests.api.post",
+            "requests.api.put",
+            "requests.api.patch",
+            "requests.api.delete"
+          ],
+          "INSTANTIATES": null,
+          "INSTANTIATED_BY": null,
+          "IMPORTS": null,
+          "IMPORTED_BY": null,
+          "RETURNS": null,
+          "PARAMETER_TYPE": null,
+          "RAISES": null,
+          "DECORATED_BY": null,
+          "PART_OF": null,
+          "NEXT": null,
+          "PREV": null
+        }
+      }
+    },
+    {
+      "tool": "get_chunk",
+      "args": {
+        "qualified_name": "requests.sessions.Session.request"
+      },
+      "result": {
+        "status": "ok",
+        "qualified_name": "requests.sessions.Session.request",
+        "location": {
+          "file": "requests/sessions.py",
+          "start": 207,
+          "end": 298
+        },
+        "node_type": "method",
+        "docstring": null,
+        "code": "    def request(self, method, url,\n        params=None,\n        data=None,\n        headers=None,\n        cookies=None,\n        files=None,\n        auth=None,\n        timeout=None,\n        allow_redirects=True,\n        proxies=None,\n        hooks=None,\n        stream=None,\n        verify=None,\n        cert=None):\n\n        cookies = cookies or {}\n        proxies = proxies or {}\n\n        # Bootstrap CookieJar.\n        if not isinstance(cookies, cookielib.CookieJar):\n            cookies = cookiejar_from_dict(cookies)\n\n        # Bubble down session cookies.\n        for cookie in self.cookies:\n            cookies.set_cookie(cookie)\n\n        # Gather clues from the surrounding environment.\n        if self.trust_env:\n            # Set environment's proxies.\n            env_proxies = get_environ_proxies(url) or {}\n            for (k, v) in env_proxies.items():\n                proxies.setdefault(k, v)\n\n            # Set environment's basic authentication.\n            if not auth:\n                auth = get_netrc_auth(url)\n\n            # Look for configuration.\n            if not verify and verify is not False:\n                verify = os.environ.get('REQUESTS_CA_BUNDLE')\n\n            # Curl compatibility.\n            if not verify and verify is not False:\n                verify = os.environ.get('CURL_CA_BUNDLE')\n\n\n        # Merge all the kwargs.\n        params = merge_kwargs(params, self.params)\n        headers = merge_kwargs(headers, self.headers)\n        auth = merge_kwargs(auth, self.auth)\n        proxies = merge_kwargs(proxies, self.proxies)\n        hooks = merge_kwargs(hooks, self.hooks)\n        stream = merge_kwargs(stream, self.stream)\n        verify = merge_kwargs(verify, self.verify)\n        cert = merge_kwargs(cert, self.cert)\n\n\n        # Create the Request.\n        req = Request()\n        req.method = method.upper()\n        req.url = url\n        req.headers = headers\n        req.files = files\n        req.data = data\n        req.params = params\n        req.auth = auth\n        req.cookies = cookies\n        req.hooks = hooks\n\n        # Prepare the Request.\n        prep = req.prepare()\n\n        # Send the request.\n        resp = self.send(prep, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)\n\n        # Persist cookies.\n        for cookie in resp.cookies:\n            self.cookies.set_cookie(cookie)\n\n        # Redirect resolving generator.\n        gen = self.resolve_redirects(resp, req, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)\n\n        # Resolve redirects if allowed.\n        history = [r for r in gen] if allow_redirects else []\n\n        # Shuffle things around if there's history.\n        if history:\n            history.insert(0, resp)\n            resp = history.pop()\n            resp.history = tuple(history)\n\n        return resp\n",
+        "neighbors": {
+          "CONTAINS": null,
+          "CONTAINED_IN": "requests.sessions.Session",
+          "INHERITS": null,
+          "INHERITED_BY": null,
+          "OVERRIDES": null,
+          "OVERRIDDEN_BY": null,
+          "CALLS": [
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.merge_kwargs",
+            "requests.sessions.Session.send"
+          ],
+          "CALLED_BY": [
+            "requests.sessions.Session.get",
+            "requests.sessions.Session.options",
+            "requests.sessions.Session.head",
+            "requests.sessions.Session.post",
+            "requests.sessions.Session.put",
+            "requests.sessions.Session.patch",
+            "requests.sessions.Session.delete"
+          ],
+          "INSTANTIATES": null,
+          "INSTANTIATED_BY": null,
+          "IMPORTS": null,
+          "IMPORTED_BY": null,
+          "RETURNS": null,
+          "PARAMETER_TYPE": null,
+          "RAISES": null,
+          "DECORATED_BY": null,
+          "PART_OF": null,
+          "NEXT": null,
+          "PREV": null
+        }
+      }
+    },
+    {
+      "tool": "get_chunk",
+      "args": {
+        "qualified_name": "requests.models.Request.prepare"
+      },
+      "result": {
+        "status": "ok",
+        "qualified_name": "requests.models.Request.prepare",
+        "location": {
+          "file": "requests/models.py",
+          "start": 216,
+          "end": 231
+        },
+        "node_type": "method",
+        "docstring": "Constructs a :class:`PreparedRequest <PreparedRequest>` for transmission and returns it.",
+        "code": "    def prepare(self):\n        \"\"\"Constructs a :class:`PreparedRequest <PreparedRequest>` for transmission and returns it.\"\"\"\n        p = PreparedRequest()\n\n        p.prepare_method(self.method)\n        p.prepare_url(self.url, self.params)\n        p.prepare_headers(self.headers)\n        p.prepare_cookies(self.cookies)\n        p.prepare_body(self.data, self.files)\n        # Note that prepare_auth must be last to enable authentication schemes\n        # such as OAuth to work on a fully prepared request.\n        p.prepare_auth(self.auth)\n        # This MUST go after prepare_auth. Authenticators could add a hook\n        p.prepare_hooks(self.hooks)\n\n        return p\n",
+        "neighbors": {
+          "CONTAINS": null,
+          "CONTAINED_IN": "requests.models.Request",
+          "INHERITS": null,
+          "INHERITED_BY": null,
+          "OVERRIDES": null,
+          "OVERRIDDEN_BY": null,
+          "CALLS": null,
+          "CALLED_BY": null,
+          "INSTANTIATES": "requests.models.PreparedRequest",
+          "INSTANTIATED_BY": null,
+          "IMPORTS": null,
+          "IMPORTED_BY": null,
+          "RETURNS": null,
+          "PARAMETER_TYPE": null,
+          "RAISES": null,
+          "DECORATED_BY": null,
+          "PART_OF": null,
+          "NEXT": null,
+          "PREV": null
+        }
+      }
+    }
+  ],
+  "final_text": "",
+  "retrieved_spans": [
+    {
+      "file": "test_requests.py",
+      "start_line": 234,
+      "end_line": 240,
+      "source": "search_code",
+      "qualified_name": "test_requests.RequestsTestCase.test_unicode_get"
+    },
+    {
+      "file": "requests/api.py",
+      "start_line": 47,
+      "end_line": 55,
+      "source": "search_code",
+      "qualified_name": "requests.api.get"
+    },
+    {
+      "file": "requests/cookies.py",
+      "start_line": 153,
+      "end_line": 160,
+      "source": "search_code",
+      "qualified_name": "requests.cookies.RequestsCookieJar.get"
+    },
+    {
+      "file": "test_requests.py",
+      "start_line": 76,
+      "end_line": 82,
+      "source": "search_code",
+      "qualified_name": "test_requests.RequestsTestCase.test_HTTP_200_OK_GET_ALTERNATIVE"
+    },
+    {
+      "file": "requests/sessions.py",
+      "start_line": 300,
+      "end_line": 308,
+      "source": "search_code",
+      "qualified_name": "requests.sessions.Session.get"
+    },
+    {
+      "file": "requests/api.py",
+      "start_line": 17,
+      "end_line": 44,
+      "source": "get_chunk",
+      "qualified_name": "requests.api.request"
+    },
+    {
+      "file": "requests/sessions.py",
+      "start_line": 207,
+      "end_line": 298,
+      "source": "get_chunk",
+      "qualified_name": "requests.sessions.Session.request"
+    },
+    {
+      "file": "requests/models.py",
+      "start_line": 216,
+      "end_line": 231,
+      "source": "get_chunk",
+      "qualified_name": "requests.models.Request.prepare"
+    }
+  ],
+  "gold_context": [
+    {
+      "file": "requests/models.py",
+      "start_line": 332,
+      "end_line": 387,
+      "content": "    def prepare_body(self, data, files):\n        \"\"\"Prepares the given HTTP body data.\"\"\"\n\n        # Check if file, fo, generator, iterator.\n        # If not, run through normal process.\n\n        # Nottin' on you.\n        body = None\n        content_type = None\n        length = None\n        is_stream = False\n\n        is_stream = all([\n            hasattr(data, '__iter__'),\n            not isinstance(data, basestring),\n            not isinstance(data, dict)\n        ])\n\n        try:\n            length = str(super_len(data))\n        except (TypeError, AttributeError):\n            length = False\n\n        if is_stream:\n            body = data\n\n            if files:\n                raise NotImplementedError('Streamed bodies and files are mutually exclusive.')\n\n            if length:\n                self.headers['Content-Length'] = length\n            else:\n                self.headers['Transfer-Encoding'] = 'chunked'\n        # Check if file, fo, generator, iterator.\n        # If not, run through normal process.\n\n        else:\n            # Multi-part file uploads.\n            if files:\n                (body, content_type) = self._encode_files(files, data)\n            else:\n                if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, str) or isinstance(data, builtin_str) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n\n            self.prepare_content_length(body)\n\n            # Add content-type if it wasn't explicitly provided.\n            if (content_type) and (not 'content-type' in self.headers):\n                self.headers['Content-Type'] = content_type\n\n        self.body = body\n\n    def prepare_content_length(self, body):\n        self.headers['Content-Length'] = '0'\n        if hasattr(body, 'seek') and hasattr(body, 'tell'):\n            body.seek(0, 2)\n            self.headers['Content-Length'] = str(body.tell())\n            body.seek(0, 0)\n        elif body is not None:\n            self.headers['Content-Length'] = str(len(body))"
+    },
+    {
+      "file": "requests/models.py",
+      "start_line": 386,
+      "end_line": 398,
+      "content": "        self.body = body\n\n    def prepare_content_length(self, body):\n        self.headers['Content-Length'] = '0'\n        if hasattr(body, 'seek') and hasattr(body, 'tell'):\n            body.seek(0, 2)\n            self.headers['Content-Length'] = str(body.tell())\n            body.seek(0, 0)\n        elif body is not None:\n            self.headers['Content-Length'] = str(len(body))\n\n    def prepare_auth(self, auth):\n        \"\"\"Prepares the given HTTP auth data.\"\"\""
+    }
+  ],
+  "metrics": {
+    "hit_at_1": false,
+    "hit_at_3": false,
+    "hit_at_5": false,
+    "recall_at_5": 0.0,
+    "mrr": 0.0,
+    "num_tool_calls": 5,
+    "turns": 5
+  }
+}

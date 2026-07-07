@@ -1,0 +1,20 @@
+{
+  "config": {
+    "limit": 5,
+    "source": null,
+    "language": "python",
+    "output": "c:\\Users\\heman\\OneDrive\\Documents\\Desktop\\SRIB\\code-indexer\\eval\\results\\20260706_205743",
+    "index_only": false,
+    "resume": true
+  },
+  "aggregated": {
+    "hit_at_1": 0.0,
+    "hit_at_3": 0.0,
+    "hit_at_5": 0.0,
+    "recall_at_5": 0.0,
+    "mrr": 0.0714,
+    "num_tool_calls": 6.0,
+    "n": 2
+  },
+  "errors": []
+}

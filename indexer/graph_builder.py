@@ -21,7 +21,7 @@ def _get_parser() -> Parser:
 # ---------------------------------------------------------------------------
 
 def get_connection(graph_db_path: str) -> sqlite3.Connection:
-    conn = sqlite3.connect(graph_db_path)
+    conn = sqlite3.connect(graph_db_path, check_same_thread=False)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.row_factory = sqlite3.Row

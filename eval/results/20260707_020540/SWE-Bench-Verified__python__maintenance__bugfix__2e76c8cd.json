@@ -1,0 +1,279 @@
+{
+  "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__2e76c8cd",
+  "problem_statement": "Require a non-empty name for Blueprints\nThings do not work correctly if a Blueprint is given an empty name (e.g. #4944).\r\nIt would be helpful if a `ValueError` was raised when trying to do that.\n",
+  "repo_url": "https://github.com/pallets/flask.git",
+  "base_commit": "7ee9ceb71e868944a46e1ff00b506772a53a4f1d",
+  "tool_calls": [
+    {
+      "tool": "search_code",
+      "args": {
+        "query": "Blueprint name validation"
+      },
+      "result": {
+        "results": [
+          {
+            "rank": 1,
+            "qualified_name": "tests.test_blueprints.test_dotted_name_not_allowed",
+            "score": 0.53,
+            "node_type": "function",
+            "summary": "",
+            "lines": 3,
+            "file": "tests/test_blueprints.py",
+            "start_line": 254,
+            "end_line": 256
+          },
+          {
+            "rank": 2,
+            "qualified_name": "tests.test_blueprints.test_unique_blueprint_names",
+            "score": 0.5204,
+            "node_type": "function",
+            "summary": "",
+            "lines": 15,
+            "file": "tests/test_blueprints.py",
+            "start_line": 996,
+            "end_line": 1010
+          },
+          {
+            "rank": 3,
+            "qualified_name": "tests.test_blueprints.test_nested_blueprint",
+            "score": 0.5044,
+            "node_type": "function",
+            "summary": "",
+            "lines": 47,
+            "file": "tests/test_blueprints.py",
+            "start_line": 787,
+            "end_line": 833
+          },
+          {
+            "rank": 4,
+            "qualified_name": "tests.test_blueprints.test_nested_callback_order",
+            "score": 0.487,
+            "node_type": "function",
+            "summary": "",
+            "lines": 78,
+            "file": "tests/test_blueprints.py",
+            "start_line": 836,
+            "end_line": 913
+          },
+          {
+            "rank": 5,
+            "qualified_name": "tests.test_blueprints.test_blueprint_renaming",
+            "score": 0.4772,
+            "node_type": "function",
+            "summary": "",
+            "lines": 30,
+            "file": "tests/test_blueprints.py",
+            "start_line": 1019,
+            "end_line": 1048
+          }
+        ]
+      }
+    },
+    {
+      "tool": "search_code",
+      "args": {
+        "query": "class Blueprint"
+      },
+      "result": {
+        "results": [
+          {
+            "rank": 1,
+            "qualified_name": "src.flask.blueprints.Blueprint.app_template_test",
+            "score": 0.6248,
+            "node_type": "method",
+            "summary": "Register a template test, available in any template rendered by the\r\n        application. Equivalent to :meth:`.Flask.te",
+            "lines": 17,
+            "file": "src/flask/blueprints.py",
+            "start_line": 470,
+            "end_line": 486
+          },
+          {
+            "rank": 2,
+            "qualified_name": "src.flask.blueprints.Blueprint.app_context_processor",
+            "score": 0.61,
+            "node_type": "method",
+            "summary": "Like :meth:`context_processor`, but for templates rendered by every view, not\r\n        only by the blueprint. Equivalent",
+            "lines": 10,
+            "file": "src/flask/blueprints.py",
+            "start_line": 576,
+            "end_line": 585
+          },
+          {
+            "rank": 3,
+            "qualified_name": "src.flask.blueprints.Blueprint.__init__",
+            "score": 0.6043,
+            "node_type": "constructor",
+            "summary": "",
+            "lines": 35,
+            "file": "src/flask/blueprints.py",
+            "start_line": 172,
+            "end_line": 206
+          },
+          {
+            "rank": 4,
+            "qualified_name": "src.flask.blueprints.Blueprint.app_template_global",
+            "score": 0.6031,
+            "node_type": "method",
+            "summary": "Register a template global, available in any template rendered by the\r\n        application. Equivalent to :meth:`.Flask.",
+            "lines": 17,
+            "file": "src/flask/blueprints.py",
+            "start_line": 508,
+            "end_line": 524
+          },
+          {
+            "rank": 5,
+            "qualified_name": "src.flask.blueprints.Blueprint.app_url_value_preprocessor",
+            "score": 0.5638,
+            "node_type": "method",
+            "summary": "Like :meth:`url_value_preprocessor`, but for every request, not only those\r\n        handled by the blueprint. Equivalent",
+            "lines": 10,
+            "file": "src/flask/blueprints.py",
+            "start_line": 602,
+            "end_line": 611
+          }
+        ]
+      }
+    },
+    {
+      "tool": "get_chunk",
+      "args": {
+        "qualified_name": "src.flask.blueprints.Blueprint.__init__"
+      },
+      "result": {
+        "status": "ok",
+        "qualified_name": "src.flask.blueprints.Blueprint.__init__",
+        "location": {
+          "file": "src/flask/blueprints.py",
+          "start": 172,
+          "end": 206
+        },
+        "node_type": "constructor",
+        "docstring": null,
+        "code": "    def __init__(\n        self,\n        name: str,\n        import_name: str,\n        static_folder: t.Optional[t.Union[str, os.PathLike]] = None,\n        static_url_path: t.Optional[str] = None,\n        template_folder: t.Optional[t.Union[str, os.PathLike]] = None,\n        url_prefix: t.Optional[str] = None,\n        subdomain: t.Optional[str] = None,\n        url_defaults: t.Optional[dict] = None,\n        root_path: t.Optional[str] = None,\n        cli_group: t.Optional[str] = _sentinel,  # type: ignore\n    ):\n        super().__init__(\n            import_name=import_name,\n            static_folder=static_folder,\n            static_url_path=static_url_path,\n            template_folder=template_folder,\n            root_path=root_path,\n        )\n\n        if \".\" in name:\n            raise ValueError(\"'name' may not contain a dot '.' character.\")\n\n        self.name = name\n        self.url_prefix = url_prefix\n        self.subdomain = subdomain\n        self.deferred_functions: t.List[DeferredSetupFunction] = []\n\n        if url_defaults is None:\n            url_defaults = {}\n\n        self.url_values_defaults = url_defaults\n        self.cli_group = cli_group\n        self._blueprints: t.List[t.Tuple[\"Blueprint\", dict]] = []\n",
+        "neighbors": {
+          "CONTAINS": null,
+          "CONTAINED_IN": "src.flask.blueprints.Blueprint",
+          "INHERITS": null,
+          "INHERITED_BY": null,
+          "OVERRIDES": null,
+          "OVERRIDDEN_BY": null,
+          "CALLS": null,
+          "CALLED_BY": null,
+          "INSTANTIATES": null,
+          "INSTANTIATED_BY": null,
+          "IMPORTS": null,
+          "IMPORTED_BY": null,
+          "RETURNS": null,
+          "PARAMETER_TYPE": null,
+          "RAISES": null,
+          "DECORATED_BY": null,
+          "PART_OF": null,
+          "NEXT": null,
+          "PREV": null
+        }
+      }
+    }
+  ],
+  "final_text": "```python\n    def __init__(\n        self,\n        name: str,\n        import_name: str,\n        static_folder: t.Optional[t.Union[str, os.PathLike]] = None,\n        static_url_path: t.Optional[str] = None,\n        template_folder: t.Optional[t.Union[str, os.PathLike]] = None,\n        url_prefix: t.Optional[str] = None,\n        subdomain: t.Optional[str] = None,\n        url_defaults: t.Optional[dict] = None,\n        root_path: t.Optional[str] = None,\n        cli_group: t.Optional[str] = _sentinel,  # type: ignore\n    ):\n        super().__init__(\n            import_name=import_name,\n            static_folder=static_folder,\n            static_url_path=static_url_path,\n            template_folder=template_folder,\n            root_path=root_path,\n        )\n\n        if \".\" in name:\n            raise ValueError(\"'name' may not contain a dot '.' character.\")\n\n        self.name = name\n        self.url_prefix = url_prefix\n        self.subdomain = subdomain\n        self.deferred_functions: t.List[DeferredSetupFunction] = []\n\n        if url_defaults is None:\n            url_defaults = {}\n\n        self.url_values_defaults = url_defaults\n        self.cli_group = cli_group\n        self._blueprints: t.List[t.Tuple[\"Blueprint\", dict]] = []\n```",
+  "retrieved_spans": [
+    {
+      "file": "tests/test_blueprints.py",
+      "start_line": 254,
+      "end_line": 256,
+      "source": "search_code",
+      "qualified_name": "tests.test_blueprints.test_dotted_name_not_allowed"
+    },
+    {
+      "file": "tests/test_blueprints.py",
+      "start_line": 996,
+      "end_line": 1010,
+      "source": "search_code",
+      "qualified_name": "tests.test_blueprints.test_unique_blueprint_names"
+    },
+    {
+      "file": "tests/test_blueprints.py",
+      "start_line": 787,
+      "end_line": 833,
+      "source": "search_code",
+      "qualified_name": "tests.test_blueprints.test_nested_blueprint"
+    },
+    {
+      "file": "tests/test_blueprints.py",
+      "start_line": 836,
+      "end_line": 913,
+      "source": "search_code",
+      "qualified_name": "tests.test_blueprints.test_nested_callback_order"
+    },
+    {
+      "file": "tests/test_blueprints.py",
+      "start_line": 1019,
+      "end_line": 1048,
+      "source": "search_code",
+      "qualified_name": "tests.test_blueprints.test_blueprint_renaming"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 470,
+      "end_line": 486,
+      "source": "search_code",
+      "qualified_name": "src.flask.blueprints.Blueprint.app_template_test"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 576,
+      "end_line": 585,
+      "source": "search_code",
+      "qualified_name": "src.flask.blueprints.Blueprint.app_context_processor"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 172,
+      "end_line": 206,
+      "source": "search_code",
+      "qualified_name": "src.flask.blueprints.Blueprint.__init__"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 508,
+      "end_line": 524,
+      "source": "search_code",
+      "qualified_name": "src.flask.blueprints.Blueprint.app_template_global"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 602,
+      "end_line": 611,
+      "source": "search_code",
+      "qualified_name": "src.flask.blueprints.Blueprint.app_url_value_preprocessor"
+    }
+  ],
+  "gold_context": [
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 169,
+      "end_line": 190,
+      "content": "    def __init__(\n        self,\n        name: str,\n        import_name: str,\n        static_folder: t.Optional[t.Union[str, os.PathLike]] = None,\n        static_url_path: t.Optional[str] = None,\n        template_folder: t.Optional[t.Union[str, os.PathLike]] = None,\n        url_prefix: t.Optional[str] = None,\n        subdomain: t.Optional[str] = None,\n        url_defaults: t.Optional[dict] = None,\n        root_path: t.Optional[str] = None,\n        cli_group: t.Optional[str] = _sentinel,  # type: ignore\n    ):\n        super().__init__(\n            import_name=import_name,\n            static_folder=static_folder,\n            static_url_path=static_url_path,\n            template_folder=template_folder,\n            root_path=root_path,\n        )"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 190,
+      "end_line": 195,
+      "content": "            root_path=root_path,\n        )\n            raise ValueError(\"'name' may not contain a dot '.' character.\")\n"
+    },
+    {
+      "file": "src/flask/blueprints.py",
+      "start_line": 191,
+      "end_line": 207,
+      "content": "\n        if \".\" in name:\n            raise ValueError(\"'name' may not contain a dot '.' character.\")\n\n        self.name = name\n        self.url_prefix = url_prefix\n        self.subdomain = subdomain\n        self.deferred_functions: t.List[DeferredSetupFunction] = []\n\n        if url_defaults is None:\n            url_defaults = {}\n\n        self.url_values_defaults = url_defaults\n        self.cli_group = cli_group\n        self._blueprints: t.List[t.Tuple[\"Blueprint\", dict]] = []"
+    }
+  ],
+  "metrics": {
+    "hit_at_1": false,
+    "hit_at_3": false,
+    "hit_at_5": false,
+    "recall_at_5": 0.0,
+    "mrr": 0.125,
+    "num_tool_calls": 3,
+    "turns": 4
+  }
+}

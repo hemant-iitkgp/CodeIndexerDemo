@@ -1,22 +1,19 @@
 import os
-import chromadb
-from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "flax-sentence-embeddings/st-codesearch-distilroberta-base"
 _MODEL = None
 
 
-def _get_model() -> SentenceTransformer:
+def _get_model():
     global _MODEL
     if _MODEL is None:
+        from sentence_transformers import SentenceTransformer
         _MODEL = SentenceTransformer(MODEL_NAME)
     return _MODEL
 
 
-def _get_collection(
-    data_dir: str,
-    recreate: bool = False,
-) -> tuple[chromadb.PersistentClient, object]:
+def _get_collection(data_dir: str, recreate: bool = False):
+    import chromadb
     client = chromadb.PersistentClient(path=os.path.join(data_dir, "chroma"))
     if recreate:
         try:

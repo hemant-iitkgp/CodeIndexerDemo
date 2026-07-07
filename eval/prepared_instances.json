@@ -1,0 +1,97 @@
+[
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__2e76c8cd",
+    "repo_url": "https://github.com/pallets/flask.git",
+    "base_commit": "7ee9ceb71e868944a46e1ff00b506772a53a4f1d"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__88e1ffd3",
+    "repo_url": "https://github.com/psf/requests.git",
+    "base_commit": "22623bd8c265b78b161542663ee980738441c307"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__c2f0f2be",
+    "repo_url": "https://github.com/pytest-dev/pytest.git",
+    "base_commit": "5e7f1ab4bf58e473e5d7f878eb2b499d7deabd29"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__1409977d",
+    "repo_url": "https://github.com/pylint-dev/pylint.git",
+    "base_commit": "1e55ae64624d28c5fe8b63ad7979880ee2e6ef3f"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__20eb5bc8",
+    "repo_url": "https://github.com/pydata/xarray.git",
+    "base_commit": "37522e991a32ee3c0ad1a5ff8afe8e3eb1885550"
+  },
+  {
+    "instance_id": "SWE-PolyBench__python__maintenance__bugfix__3f3ff585",
+    "repo_url": "https://github.com/keras-team/keras.git",
+    "base_commit": "ec67b760ba25e1ccc392d288f7d8c6e9e153eea2"
+  },
+  {
+    "instance_id": "SWE-PolyBench__python__maintenance__bugfix__37455515",
+    "repo_url": "https://github.com/yt-dlp/yt-dlp.git",
+    "base_commit": "f079514957401f49db30ec4cd25f8c8246b0c1de"
+  },
+  {
+    "instance_id": "SWE-Bench-Pro__python__maintenance__bugfix__89932d58",
+    "repo_url": "https://github.com/qutebrowser/qutebrowser.git",
+    "base_commit": "0e624e64695e8f566c7391f65f737311aeb6b2eb"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__7db465d6",
+    "repo_url": "https://github.com/sphinx-doc/sphinx.git",
+    "base_commit": "f050a7775dfc9000f55d023d36d925a8d02ccfa8"
+  },
+  {
+    "instance_id": "SWE-Bench-Pro__python__maintenance__bugfix__607fc4ff",
+    "repo_url": "https://github.com/internetarchive/openlibrary.git",
+    "base_commit": "e9e9d8be33f09cd487b905f339ec3e76ad75e0bb"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__b91692e0",
+    "repo_url": "https://github.com/scikit-learn/scikit-learn.git",
+    "base_commit": "e3d1f9ac39e4bf0f31430e779acc50fb05fe1b64"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__e5a3bf2a",
+    "repo_url": "https://github.com/astropy/astropy.git",
+    "base_commit": "c0a24c1dc957a3b565294213f435fefb2ec99714"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__51e329de",
+    "repo_url": "https://github.com/sympy/sympy.git",
+    "base_commit": "479939f8c65c8c2908bbedc959549a257a7c0b0b"
+  },
+  {
+    "instance_id": "SWE-Bench-Pro__python__maintenance__bugfix__7c4a11fb",
+    "repo_url": "https://github.com/ansible/ansible.git",
+    "base_commit": "9b0d2decb24b5ef08ba3e27e4ab18dcf10afbbc4"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__3e44d93a",
+    "repo_url": "https://github.com/django/django.git",
+    "base_commit": "e02f67ef2d03d48128e7a118bf75f0418e24e8ac"
+  },
+  {
+    "instance_id": "SWE-Bench-Verified__python__maintenance__bugfix__67699b64",
+    "repo_url": "https://github.com/matplotlib/matplotlib.git",
+    "base_commit": "3eadeacc06c9f2ddcdac6ae39819faa9fbee9e39"
+  },
+  {
+    "instance_id": "SWE-PolyBench__python__evolution__feature__ebb79d55",
+    "repo_url": "https://github.com/huggingface/transformers.git",
+    "base_commit": "fda125638f53febc059cb67f9d7abce058a8f44f"
+  },
+  {
+    "instance_id": "SWE-PolyBench__python__maintenance__bugfix__aaf309d2",
+    "repo_url": "https://github.com/langchain-ai/langchain.git",
+    "base_commit": "aa383559999b3d6a781c62ed7f8589fef8892879"
+  },
+  {
+    "instance_id": "SWE-PolyBench__python__maintenance__bugfix__ed58622a",
+    "repo_url": "https://github.com/Significant-Gravitas/AutoGPT.git",
+    "base_commit": "9150f32f8b8602395534795ddd2d930a1684e419"
+  }
+]

@@ -12,7 +12,11 @@ from indexer.embedder import build_embeddings, MODEL_NAME
 
 
 def _repo_hash(repo_path: str) -> str:
-    return hashlib.md5(os.path.abspath(repo_path).encode()).hexdigest()
+    path = os.path.abspath(repo_path)
+    # Normalize drive letter to uppercase on Windows so C:\ and c:\ hash identically
+    if os.name == "nt" and len(path) >= 2 and path[1] == ":":
+        path = path[0].upper() + path[1:]
+    return hashlib.md5(path.encode()).hexdigest()
 
 
 class IndexManager:
