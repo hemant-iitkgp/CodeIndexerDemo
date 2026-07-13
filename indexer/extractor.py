@@ -1,528 +1,56 @@
+"""
+Language-dispatching entry point for code extraction.
+
+extract_file()  — routes to the correct language extractor based on file extension.
+extract_repo()  — walks all discovered files and calls extract_file() for each.
+save_extraction() — persists units + call_sites to disk (language-agnostic).
+
+Language-specific logic lives in:
+  indexer/extractor_python.py
+  indexer/extractor_java.py    (Phase 2)
+  indexer/extractor_cpp.py     (Phase 3)
+  indexer/extractor_json.py    (Phase 4)
+"""
+
 import os
 import json
-import hashlib
-from tree_sitter import Language, Parser, Node
-import tree_sitter_python as tspython
 
-_PARSER = None
-
-OPERATOR_OVERLOADS = {
-    "__add__", "__sub__", "__mul__", "__truediv__", "__floordiv__", "__mod__",
-    "__pow__", "__and__", "__or__", "__xor__", "__lshift__", "__rshift__",
-    "__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__",
-    "__radd__", "__rsub__", "__rmul__", "__rtruediv__", "__rfloordiv__",
-    "__iadd__", "__isub__", "__imul__", "__itruediv__",
-    "__neg__", "__pos__", "__invert__", "__abs__",
-    "__getitem__", "__setitem__", "__delitem__", "__contains__",
-    "__iter__", "__next__", "__len__",
-    "__enter__", "__exit__",
-    "__hash__", "__call__",
-}
-
-PROTOCOL_METHODS = {
-    "__repr__", "__str__", "__bool__", "__format__",
-    "__sizeof__", "__dir__", "__class__",
-}
+from indexer.languages import lang_for_file
+from indexer.extractor_python import extract_file_python
 
 
-def _get_parser() -> Parser:
-    global _PARSER
-    if _PARSER is None:
-        _PARSER = Parser(Language(tspython.language()))
-    return _PARSER
+def extract_file(
+    file_path: str,
+    repo_root: str,
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """
+    Parse a single source file and return (units, call_sites, imports).
 
+    Dispatches to the correct language extractor based on file extension.
+    Raises ValueError for unsupported extensions (discovery should have filtered them).
+    """
+    lang = lang_for_file(file_path)
 
-def _get_module_name(file_path: str, repo_root: str) -> str:
-    rel = os.path.relpath(file_path, repo_root)
-    rel = rel.replace(os.sep, "/")
-    if rel.endswith("/__init__.py"):
-        return rel[: -len("/__init__.py")].replace("/", ".")
-    if rel.endswith("/__init__"):
-        return rel[: -len("/__init__")].replace("/", ".")
-    if rel.endswith(".py"):
-        return rel[:-3].replace("/", ".")
-    return rel.replace("/", ".")
+    if lang == "python":
+        return extract_file_python(file_path, repo_root)
 
+    # Placeholders — extractors added in Phases 2-4
+    elif lang == "java":
+        from indexer.extractor_java import extract_file_java
+        return extract_file_java(file_path, repo_root)
 
-def _is_test_file(rel_path: str) -> bool:
-    norm = rel_path.replace("\\", "/")
-    parts = norm.split("/")
-    filename = parts[-1]
-    if filename.startswith("test_") or filename.endswith("_test.py"):
-        return True
-    for part in parts[:-1]:
-        if part in ("tests", "test", "testing"):
-            return True
-    return False
+    elif lang == "cpp":
+        from indexer.extractor_cpp import extract_file_cpp
+        return extract_file_cpp(file_path, repo_root)
 
-
-def _node_text(node: Node, source: bytes) -> str:
-    return source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
-
-
-def _get_child_by_field(node: Node, field: str) -> Node | None:
-    return node.child_by_field_name(field)
-
-
-def _extract_docstring(node: Node, source: bytes) -> str | None:
-    body = _get_child_by_field(node, "body")
-    if body is None:
-        return None
-    for child in body.children:
-        if child.type == "expression_statement":
-            for sub in child.children:
-                if sub.type in ("string", "concatenated_string"):
-                    raw = _node_text(sub, source)
-                    text = _strip_quotes(raw)
-                    first_para = text.split("\n\n")[0].strip()
-                    return first_para if first_para else None
-        break
-    return None
-
-
-def _strip_quotes(s: str) -> str:
-    for q in ('"""', "'''", '"', "'"):
-        if s.startswith(q) and s.endswith(q) and len(s) >= 2 * len(q):
-            return s[len(q) : -len(q)]
-    return s
-
-
-def _extract_decorators(node: Node, source: bytes) -> list[str]:
-    decorators = []
-    for child in node.children:
-        if child.type == "decorator":
-            text = _node_text(child, source).lstrip("@").strip()
-            # Strip call args: @app.route("/") → app.route
-            paren = text.find("(")
-            if paren != -1:
-                text = text[:paren]
-            decorators.append(text)
-    return decorators
-
-
-def _extract_signature(node: Node, source: bytes) -> str | None:
-    params = _get_child_by_field(node, "parameters")
-    ret = _get_child_by_field(node, "return_type")
-    if params is None:
-        return None
-    sig = _node_text(params, source)
-    if ret is not None:
-        sig += " -> " + _node_text(ret, source).lstrip("->").strip()
-    return sig
-
-
-def _has_yield(node: Node, source: bytes) -> bool:
-    text = _node_text(node, source)
-    return "yield" in text
-
-
-def _is_async(node: Node) -> bool:
-    for child in node.children:
-        if child.type == "async":
-            return True
-    return False
-
-
-def _classify_function(
-    node: Node,
-    source: bytes,
-    parent_class: str | None,
-    in_function: bool,
-    decorators: list[str],
-) -> str:
-    name_node = _get_child_by_field(node, "name")
-    name = _node_text(name_node, source) if name_node else ""
-    is_async = _is_async(node)
-
-    if in_function:
-        return "inner_function"
-
-    if name.startswith("__") and name.endswith("__") and len(name) > 4:
-        if name in ("__init__", "__new__"):
-            return "constructor"
-        if name == "__del__":
-            return "destructor"
-        if name in OPERATOR_OVERLOADS:
-            return "operator_overload"
-        # protocol methods → method
-
-    if "abstractmethod" in decorators:
-        return "abstract_method"
-    if "staticmethod" in decorators:
-        return "static_method"
-    if "classmethod" in decorators:
-        return "class_method"
-    if "property" in decorators:
-        return "property"
-    if any(d.endswith(".setter") or d.endswith(".deleter") for d in decorators):
-        return "property"
-    if _has_yield(node, source):
-        if parent_class:
-            return "generator"
-        return "generator"
-    if is_async:
-        return "async_method" if parent_class else "async_function"
-    if parent_class:
-        return "method"
-    return "function"
-
-
-def _classify_class(
-    node: Node,
-    source: bytes,
-    parent_class: str | None,
-    decorators: list[str],
-) -> str:
-    body = _get_child_by_field(node, "body")
-    if parent_class:
-        return "nested_class"
-    # Check if inherits ABC
-    args = _get_child_by_field(node, "argument_list") or node.child_by_field_name("superclasses")
-    if args:
-        text = _node_text(args, source)
-        if "ABC" in text or "ABCMeta" in text:
-            return "abstract_class"
-    if body:
-        for child in _iter_body(body):
-            if child.type == "decorated_definition":
-                decs = _extract_decorators(child, source)
-                if "abstractmethod" in decs:
-                    return "abstract_class"
-    return "class"
-
-
-def _iter_body(body: Node):
-    for child in body.children:
-        yield child
-
-
-def _walk_node(
-    node: Node,
-    source: bytes,
-    module: str,
-    file_rel: str,
-    parent_class: str | None,
-    in_function: bool,
-    is_test: bool,
-    units: list[dict],
-    call_sites: list[dict],
-):
-    if node.type == "function_definition":
-        decorators = _extract_decorators(node, source)
-
-        # Skip @overload stubs
-        normalized_decs = [d.split(".")[-1] for d in decorators]
-        if "overload" in normalized_decs:
-            return
-
-        name_node = _get_child_by_field(node, "name")
-        if name_node is None:
-            return
-        name = _node_text(name_node, source)
-        node_type = _classify_function(
-            node, source, parent_class, in_function, decorators
-        )
-        qualified_name = (
-            f"{parent_class}.{name}" if parent_class else f"{module}.{name}"
-        )
-        body_text = _node_text(node, source)
-        signature = _extract_signature(node, source)
-        docstring = _extract_docstring(node, source)
-
-        unit = {
-            "qualified_name": qualified_name,
-            "node_type": node_type,
-            "name": name,
-            "file": file_rel,
-            "start_line": node.start_point[0] + 1,
-            "end_line": node.end_point[0] + 1,
-            "module": module,
-            "parent_class": parent_class,
-            "parent_qualified_name": parent_class if parent_class else module,
-            "signature": signature,
-            "docstring": docstring,
-            "body_text": body_text,
-            "decorators": decorators,
-            "is_test": is_test,
-            "is_async": _is_async(node),
-            "has_dynamic_dispatch": False,
-        }
-        units.append(unit)
-
-        # Extract call sites from this function's body
-        _extract_call_sites(node, source, qualified_name, file_rel, call_sites)
-
-        # Recurse into body to find inner functions
-        body = _get_child_by_field(node, "body")
-        if body:
-            for child in body.children:
-                _walk_node(
-                    child, source, module, file_rel,
-                    parent_class, True, is_test, units, call_sites
-                )
-
-    elif node.type == "class_definition":
-        decorators = _extract_decorators(node, source)
-        name_node = _get_child_by_field(node, "name")
-        if name_node is None:
-            return
-        name = _node_text(name_node, source)
-        node_type = _classify_class(node, source, parent_class, decorators)
-        qualified_name = (
-            f"{parent_class}.{name}" if parent_class else f"{module}.{name}"
-        )
-        body_text = _node_text(node, source)
-        docstring = _extract_docstring(node, source)
-
-        unit = {
-            "qualified_name": qualified_name,
-            "node_type": node_type,
-            "name": name,
-            "file": file_rel,
-            "start_line": node.start_point[0] + 1,
-            "end_line": node.end_point[0] + 1,
-            "module": module,
-            "parent_class": parent_class,
-            "parent_qualified_name": parent_class if parent_class else module,
-            "signature": None,
-            "docstring": docstring,
-            "body_text": body_text,
-            "decorators": decorators,
-            "is_test": is_test,
-            "is_async": False,
-            "has_dynamic_dispatch": False,
-        }
-        units.append(unit)
-
-        # Recurse into class body
-        body = _get_child_by_field(node, "body")
-        if body:
-            for child in body.children:
-                _walk_node(
-                    child, source, module, file_rel,
-                    qualified_name, False, is_test, units, call_sites
-                )
-
-    elif node.type == "decorated_definition":
-        # Unwrap decorated_definition → get the actual definition child
-        for child in node.children:
-            if child.type in ("function_definition", "class_definition"):
-                _walk_node(
-                    child, source, module, file_rel,
-                    parent_class, in_function, is_test, units, call_sites
-                )
-
-    elif node.type == "expression_statement" and not in_function:
-        # Check for lambda assignment: name = lambda ...
-        for child in node.children:
-            if child.type == "assignment":
-                _check_lambda_assignment(
-                    child, source, module, file_rel,
-                    parent_class, is_test, units
-                )
+    elif lang == "json":
+        from indexer.extractor_json import extract_file_json
+        return extract_file_json(file_path, repo_root)
 
     else:
-        # Recurse into other top-level constructs (if/with/try blocks at module level)
-        for child in node.children:
-            if child.type in (
-                "function_definition", "class_definition",
-                "decorated_definition", "expression_statement",
-            ):
-                _walk_node(
-                    child, source, module, file_rel,
-                    parent_class, in_function, is_test, units, call_sites
-                )
-
-
-def _check_lambda_assignment(
-    node: Node,
-    source: bytes,
-    module: str,
-    file_rel: str,
-    parent_class: str | None,
-    is_test: bool,
-    units: list[dict],
-):
-    left = _get_child_by_field(node, "left")
-    right = _get_child_by_field(node, "right")
-    if left is None or right is None:
-        return
-    if right.type != "lambda":
-        return
-    if left.type != "identifier":
-        return
-    name = _node_text(left, source)
-    qualified_name = (
-        f"{parent_class}.{name}" if parent_class else f"{module}.{name}"
-    )
-    body_text = _node_text(node, source)
-    units.append({
-        "qualified_name": qualified_name,
-        "node_type": "lambda_assignment",
-        "name": name,
-        "file": file_rel,
-        "start_line": node.start_point[0] + 1,
-        "end_line": node.end_point[0] + 1,
-        "module": module,
-        "parent_class": parent_class,
-        "parent_qualified_name": parent_class if parent_class else module,
-        "signature": None,
-        "docstring": None,
-        "body_text": body_text,
-        "decorators": [],
-        "is_test": is_test,
-        "is_async": False,
-        "has_dynamic_dispatch": False,
-    })
-
-
-def _extract_call_sites(
-    func_node: Node,
-    source: bytes,
-    caller_qn: str,
-    file_rel: str,
-    call_sites: list[dict],
-):
-    """Walk function body and collect all call expressions."""
-    body = _get_child_by_field(func_node, "body")
-    if body is None:
-        return
-    _collect_calls(body, source, caller_qn, file_rel, call_sites)
-
-
-def _collect_calls(
-    node: Node,
-    source: bytes,
-    caller_qn: str,
-    file_rel: str,
-    call_sites: list[dict],
-):
-    if node.type == "call":
-        func_child = _get_child_by_field(node, "function")
-        if func_child is not None:
-            callee_text = _node_text(func_child, source)
-            if func_child.type == "attribute":
-                call_type = "attribute"
-            elif "." in callee_text and callee_text.count(".") >= 2:
-                call_type = "qualified"
-            elif "." in callee_text:
-                call_type = "attribute"
-            else:
-                call_type = "direct"
-            call_sites.append({
-                "caller": caller_qn,
-                "callee_raw": callee_text,
-                "call_type": call_type,
-                "file": file_rel,
-                "line": node.start_point[0] + 1,
-            })
-    for child in node.children:
-        _collect_calls(child, source, caller_qn, file_rel, call_sites)
-
-
-def _extract_imports(root: Node, source: bytes) -> list[dict]:
-    imports = []
-    for child in root.children:
-        if child.type == "import_statement":
-            # import a, b, c
-            for name_node in child.children:
-                if name_node.type in ("dotted_name", "aliased_import"):
-                    if name_node.type == "aliased_import":
-                        module_node = name_node.children[0]
-                        alias_node = name_node.children[-1]
-                        module_name = _node_text(module_node, source)
-                        alias = _node_text(alias_node, source)
-                        imports.append({"type": "import", "module": module_name, "alias": alias})
-                    else:
-                        module_name = _node_text(name_node, source)
-                        imports.append({"type": "import", "module": module_name, "alias": None})
-        elif child.type == "future_import_statement":
-            pass
-        elif child.type == "import_from_statement":
-            # from x import y, z
-            module_node = _get_child_by_field(child, "module_name")
-            if module_node is None:
-                continue
-            module_name = _node_text(module_node, source)
-            names = []
-            for sub in child.children:
-                if sub.type == "aliased_import":
-                    name_node2 = sub.children[0]
-                    alias_node2 = sub.children[-1]
-                    names.append({
-                        "name": _node_text(name_node2, source),
-                        "alias": _node_text(alias_node2, source),
-                    })
-                elif sub.type == "dotted_name" and sub != module_node:
-                    names.append({"name": _node_text(sub, source), "alias": None})
-                elif sub.type == "identifier":
-                    names.append({"name": _node_text(sub, source), "alias": None})
-            imports.append({"type": "from_import", "module": module_name, "names": names})
-    return imports
-
-
-def _count_lines(path: str) -> int:
-    with open(path, "rb") as f:
-        return sum(1 for _ in f) or 1
-
-
-def extract_file(file_path: str, repo_root: str) -> tuple[list[dict], list[dict], list[dict]]:
-    """
-    Returns (units, call_sites, imports) for a single file.
-    units[0] is always the module node.
-    """
-    rel = os.path.relpath(file_path, repo_root).replace(os.sep, "/")
-    module = _get_module_name(file_path, repo_root)
-    is_test = _is_test_file(rel)
-
-    with open(file_path, "rb") as f:
-        source = f.read()
-
-    total_lines = source.count(b"\n") + 1
-
-    parser = _get_parser()
-    tree = parser.parse(source)
-    root = tree.root_node
-
-    module_docstring: str | None = None
-    for child in root.children:
-        if child.type == "expression_statement":
-            for sub in child.children:
-                if sub.type in ("string", "concatenated_string"):
-                    raw = _node_text(sub, source)
-                    module_docstring = _strip_quotes(raw).split("\n\n")[0].strip()
-            break
-
-    module_unit = {
-        "qualified_name": module,
-        "node_type": "module",
-        "name": module.split(".")[-1],
-        "file": rel,
-        "start_line": 1,
-        "end_line": total_lines,
-        "module": module,
-        "parent_class": None,
-        "parent_qualified_name": None,
-        "signature": None,
-        "docstring": module_docstring,
-        "body_text": "",
-        "decorators": [],
-        "is_test": is_test,
-        "is_async": False,
-        "has_dynamic_dispatch": False,
-    }
-
-    units: list[dict] = [module_unit]
-    call_sites: list[dict] = []
-
-    for child in root.children:
-        _walk_node(
-            child, source, module, rel,
-            None, False, is_test, units, call_sites
+        raise ValueError(
+            f"No extractor available for file: {file_path!r} (language: {lang!r})"
         )
-
-    imports = _extract_imports(root, source)
-    return units, call_sites, imports
 
 
 def extract_repo(
@@ -532,8 +60,12 @@ def extract_repo(
     """
     Extract all code units from repo_path.
 
-    Returns:
-        (units, call_sites, import_maps)
+    Returns (units, call_sites, import_maps). Units carry the *raw* (non
+    file-prefixed) qualified_name — call resolve_duplicate_qualified_names()
+    on the full/merged unit set afterwards to assign final, file-prefixed
+    identities and reconcile declaration/definition collisions.
+
+    import_maps: {rel_path -> list[import dicts]}
     """
     from indexer.discovery import discover_repo
 
@@ -558,6 +90,141 @@ def extract_repo(
 
     all_units.sort(key=lambda u: (u["file"], u["start_line"]))
     return all_units, all_call_sites, import_maps
+
+
+# ---------------------------------------------------------------------------
+# Cross-file identity resolution
+#
+# A single logical entity (e.g. a C++ method) can be *described* in more than
+# one physical location — a declaration in a header and its definition in a
+# .cpp file. Before this pass, both get the exact same qualified_name, and
+# whichever is written to storage last silently overwrites the other.
+#
+# This pass:
+#   1. Gives every unit a globally-unique qualified_name by prefixing it with
+#      the unit's own file path (its "logical_name" is preserved separately
+#      for search/resolution purposes).
+#   2. Detects declaration/definition pairs (same logical_name, one unit is a
+#      bare declaration, the other has a real body) and reconciles them:
+#      the definition inherits the declaration's docstring and correct
+#      parent_class, and a DECLARED_BY/DEFINED_BY link is recorded so the
+#      graph can connect them explicitly instead of merging them into one.
+#   3. Leaves genuine multi-definition collisions (e.g. two `static` helpers
+#      in different files) untouched — those are resolved at call-resolution
+#      time in graph_builder.py, not here, since collapsing them would
+#      silently discard a real, independent implementation.
+# ---------------------------------------------------------------------------
+
+def _has_real_body(unit: dict) -> bool:
+    body = (unit.get("body_text") or "").rstrip()
+    return body.endswith("}")
+
+
+def resolve_duplicate_qualified_names(
+    units: list[dict],
+    call_sites: list[dict] | None = None,
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """
+    Mutates `units` (and `call_sites`, if given) in place: assigns
+    file-prefixed qualified_name / fixes parent_class, reconciles
+    declaration/definition pairs, and remaps each call site's "caller"
+    field from its old bare qualified_name to the new file-prefixed one
+    (call sites are recorded during extraction, before this pass runs, so
+    without this remap every "caller" lookup downstream would silently
+    fail against the now file-prefixed unit identities).
+
+    Idempotent — units that already have a "logical_name" field (i.e. were
+    processed by a previous run and reloaded from disk) are left as-is except
+    for re-deriving links, so this is safe to call on a merged
+    existing+new unit list during incremental updates. Call sites that were
+    already remapped by a previous run are left untouched for the same reason
+    (their "caller" no longer matches any old bare-name/file pair).
+
+    Returns (units, call_sites, links) where links is a list of
+    {"declaration_qn": ..., "definition_qn": ...} for every reconciled pair.
+    """
+    call_sites = call_sites if call_sites is not None else []
+
+    # Step 1: assign logical_name / file-prefixed qualified_name (idempotent),
+    # while recording old-bare-name+file -> new-qualified-name so call sites
+    # (which still reference the old bare name) can be remapped too.
+    # `newly_transformed` tracks exactly which units this call is seeing for
+    # the first time — parent_class resolution below (Step 2) must only run
+    # on those. An already-processed unit's parent_class is already a
+    # file-prefixed qualified_name, not a bare logical name; re-resolving it
+    # against the bare-logical-name-keyed candidate map would find nothing
+    # and silently null out a previously-correct value on every subsequent
+    # incremental call.
+    caller_remap: dict[tuple[str, str], str] = {}
+    newly_transformed: list[dict] = []
+    for unit in units:
+        if "logical_name" not in unit:
+            old_qn = unit["qualified_name"]
+            unit["logical_name"] = old_qn
+            unit["qualified_name"] = f'{unit["file"]}::{old_qn}'
+            caller_remap[(old_qn, unit["file"])] = unit["qualified_name"]
+            newly_transformed.append(unit)
+
+    for site in call_sites:
+        key = (site.get("caller"), site.get("file"))
+        if key in caller_remap:
+            site["caller"] = caller_remap[key]
+
+    # Step 2: index every (non-module) unit's logical_name -> candidate files,
+    # so parent_class (a bare logical name) can be resolved to the exact
+    # unit that actually defines it.
+    logical_to_units: dict[str, list[dict]] = {}
+    for unit in units:
+        if unit["node_type"] == "module":
+            continue
+        logical_to_units.setdefault(unit["logical_name"], []).append(unit)
+
+    def _resolve_parent(unit: dict) -> str | None:
+        parent = unit.get("parent_class")
+        if not parent:
+            return None
+        candidates = logical_to_units.get(parent)
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]["qualified_name"]
+        same_file = [c for c in candidates if c["file"] == unit["file"]]
+        pool = same_file if same_file else candidates
+        return sorted(pool, key=lambda c: c["qualified_name"])[0]["qualified_name"]
+
+    for unit in newly_transformed:
+        unit["parent_class"] = _resolve_parent(unit)
+        unit["parent_qualified_name"] = unit["parent_class"] or unit.get("module")
+
+    # Step 3: reconcile declaration/definition collisions.
+    links: list[dict] = []
+    for logical_name, group in logical_to_units.items():
+        if len(group) < 2:
+            continue
+        definitions = [u for u in group if _has_real_body(u)]
+        declarations = [u for u in group if not _has_real_body(u)]
+        if len(definitions) != 1 or not declarations:
+            continue  # ambiguous (0 or 2+ real bodies) — leave for call-time tie-break
+
+        primary = definitions[0]
+        for decl in declarations:
+            if not primary.get("docstring") and decl.get("docstring"):
+                primary["docstring"] = decl["docstring"]
+            if decl.get("parent_class"):
+                primary["parent_class"] = decl["parent_class"]
+                primary["parent_qualified_name"] = decl["parent_class"]
+            merged_mods = list(primary.get("decorators") or [])
+            for m in (decl.get("decorators") or []):
+                if m not in merged_mods:
+                    merged_mods.append(m)
+            primary["decorators"] = merged_mods
+
+            links.append({
+                "declaration_qn": decl["qualified_name"],
+                "definition_qn": primary["qualified_name"],
+            })
+
+    return units, call_sites, links
 
 
 def _atomic_write(path: str, content: str):

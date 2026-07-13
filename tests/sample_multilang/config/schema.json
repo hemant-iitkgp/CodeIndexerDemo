@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "SmartCache data schema shared by all language implementations",
+  "types": {
+    "CacheEntry": {
+      "description": "A single entry stored in the cache",
+      "properties": {
+        "key":        { "type": "string",  "description": "Unique cache key" },
+        "value":      { "type": "string",  "description": "Serialized payload" },
+        "ttl_seconds":{ "type": "integer", "description": "Time-to-live in seconds, -1 = never expire" },
+        "created_at": { "type": "integer", "description": "Unix timestamp of insertion" },
+        "access_count":{ "type": "integer","description": "Number of times this entry was read" },
+        "priority":   { "type": "number",  "description": "ML-predicted eviction priority (0=evict first)" }
+      }
+    },
+    "CacheConfig": {
+      "description": "Runtime configuration for a cache instance",
+      "properties": {
+        "capacity":          { "type": "integer", "description": "Maximum number of entries" },
+        "eviction_strategy": { "type": "string",  "description": "lru | lfu | ml_predicted" },
+        "ttl_seconds":       { "type": "integer", "description": "Default TTL for new entries" },
+        "enable_persistence":{ "type": "boolean", "description": "Persist entries to disk on shutdown" },
+        "ml_model_path":     { "type": "string",  "description": "Path to trained eviction model" }
+      }
+    },
+    "EvictionResult": {
+      "description": "Result of an eviction decision",
+      "properties": {
+        "evicted_keys":  { "type": "array",   "description": "Keys removed in this eviction pass" },
+        "freed_slots":   { "type": "integer", "description": "Number of slots freed" },
+        "strategy_used": { "type": "string",  "description": "Which strategy was applied" }
+      }
+    }
+  }
+}

@@ -60,20 +60,26 @@ class RetrievalEngine:
         metadatas = results["metadatas"][0]
         distances = results["distances"][0]
 
-        # Deduplicate sub-chunks: keep best score per parent
-        best_by_parent: dict[str, tuple[float, dict]] = {}
+        # Deduplicate by logical identity: a declaration and its definition
+        # (or several sub-chunks of one large function) share a logical_name
+        # even though they're now separate, file-prefixed entities — collapse
+        # them to whichever single physical chunk scored best, so search
+        # results don't show a near-empty header stub next to the real
+        # implementation as two separate hits.
+        best_by_logical: dict[str, tuple[float, str, dict]] = {}
         for cid, meta, dist in zip(ids, metadatas, distances):
             score = 1.0 - dist
             is_sub = meta.get("is_sub_chunk", 0) == 1
             parent_qn = meta.get("parent_qn", cid) if is_sub else cid
-            if parent_qn not in best_by_parent or score > best_by_parent[parent_qn][0]:
-                best_by_parent[parent_qn] = (score, meta)
+            logical = meta.get("logical_name") or parent_qn
+            if logical not in best_by_logical or score > best_by_logical[logical][0]:
+                best_by_logical[logical] = (score, parent_qn, meta)
 
         # Sort by score descending, take top k
-        ranked = sorted(best_by_parent.items(), key=lambda x: -x[1][0])[:k]
+        ranked = sorted(best_by_logical.items(), key=lambda x: -x[1][0])[:k]
 
         output = []
-        for rank, (parent_qn, (score, meta)) in enumerate(ranked, 1):
+        for rank, (logical, (score, parent_qn, meta)) in enumerate(ranked, 1):
             row = self.conn.execute(
                 "SELECT node_type, docstring, start_line, end_line, file_path "
                 "FROM nodes WHERE qualified_name = ?",
@@ -170,6 +176,8 @@ class RetrievalEngine:
             "PART_OF":        single_or_none(forward("PART_OF")),
             "NEXT":           single_or_none(forward("NEXT")),
             "PREV":           single_or_none(forward("PREV")),
+            "DEFINED_BY":     single_or_none(forward("DEFINED_BY")),
+            "DECLARED_BY":    single_or_none(backward("DEFINED_BY")),
         }
 
         return {

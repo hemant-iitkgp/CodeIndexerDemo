@@ -73,6 +73,8 @@ def build_embeddings(
                     "module":       c["module"],
                     "is_test":      1 if c.get("is_test") else 0,
                     "parent_qn":    c["parent_qn"],
+                    "logical_name": c.get("logical_name") or c["parent_qn"],
+                    "docstring":    c.get("docstring") or "",
                     "is_sub_chunk": 1 if c.get("is_sub_chunk") else 0,
                 }
                 for c in batch

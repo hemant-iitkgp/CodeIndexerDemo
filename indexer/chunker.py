@@ -3,9 +3,9 @@ import re
 import json
 import sqlite3
 
-from tree_sitter import Language, Parser
-import tree_sitter_python as tspython
 from transformers import AutoTokenizer
+
+from indexer.languages import get_parser
 
 MODEL_NAME = "flax-sentence-embeddings/st-codesearch-distilroberta-base"
 TOKEN_LIMIT = 512
@@ -14,7 +14,6 @@ SUB_CHUNK_OVERLAP = 50
 LONG_STRING_MIN_TOKENS = 20
 
 _TOKENIZER = None
-_PARSER = None
 
 
 def _get_tokenizer():
@@ -24,11 +23,8 @@ def _get_tokenizer():
     return _TOKENIZER
 
 
-def _get_parser() -> Parser:
-    global _PARSER
-    if _PARSER is None:
-        _PARSER = Parser(Language(tspython.language()))
-    return _PARSER
+def _get_parser(language: str = "python"):
+    return get_parser(language)
 
 
 def count_tokens(text: str) -> int:
@@ -40,21 +36,34 @@ def count_tokens(text: str) -> int:
 # String literal replacement
 # ---------------------------------------------------------------------------
 
-def _replace_long_strings(text: str) -> str:
-    def replace_triple_double(m):
-        inner = m.group(2)
-        if count_tokens(inner) >= LONG_STRING_MIN_TOKENS:
-            return '"""<string_literal>"""'
-        return m.group(0)
+def _replace_long_strings(text: str, language: str = "python") -> str:
+    if language == "json":
+        return text  # Never truncate JSON values
 
-    def replace_triple_single(m):
-        inner = m.group(2)
-        if count_tokens(inner) >= LONG_STRING_MIN_TOKENS:
-            return "'''<string_literal>'''"
-        return m.group(0)
+    if language == "python":
+        def replace_triple_double(m):
+            inner = m.group(2)
+            if count_tokens(inner) >= LONG_STRING_MIN_TOKENS:
+                return '"""<string_literal>"""'
+            return m.group(0)
 
-    text = re.sub(r'(""")(.*?)(""")', replace_triple_double, text, flags=re.DOTALL)
-    text = re.sub(r"(''')(.*?)(''')", replace_triple_single, text, flags=re.DOTALL)
+        def replace_triple_single(m):
+            inner = m.group(2)
+            if count_tokens(inner) >= LONG_STRING_MIN_TOKENS:
+                return "'''<string_literal>'''"
+            return m.group(0)
+
+        text = re.sub(r'(""")(.*?)(""")', replace_triple_double, text, flags=re.DOTALL)
+        text = re.sub(r"(''')(.*?)(''')", replace_triple_single, text, flags=re.DOTALL)
+    else:
+        # Java / C++: replace long double-quoted string literals
+        def replace_dq(m):
+            inner = m.group(1)
+            if count_tokens(inner) >= LONG_STRING_MIN_TOKENS:
+                return '"<string_literal>"'
+            return m.group(0)
+        text = re.sub(r'"((?:[^"\\]|\\.)*)"', replace_dq, text)
+
     return text
 
 
@@ -105,6 +114,7 @@ def _build_class_header(parent_class_qn: str, unit_by_name: dict[str, dict]) -> 
     if parent is None:
         return ""
 
+    lang = parent.get("language", "python")
     body = parent.get("body_text", "")
     lines = body.split("\n")
 
@@ -115,24 +125,50 @@ def _build_class_header(parent_class_qn: str, unit_by_name: dict[str, dict]) -> 
     if parent.get("docstring"):
         first_doc_line = parent["docstring"].split("\n")[0].strip()
         if first_doc_line:
-            header_lines.append(f'    """{first_doc_line}"""')
+            if lang == "python":
+                header_lines.append(f'    """{first_doc_line}"""')
+            else:
+                header_lines.append(f"    /** {first_doc_line} */")
 
-    # Class-level attribute annotations
-    # Scan body for annotations up to first def/class
-    in_class_body = False
-    for line in lines[1:]:
-        stripped = stripped_line = line.strip()
-        if stripped.startswith("def ") or stripped.startswith("async def ") or stripped.startswith("class "):
-            break
-        if stripped.startswith("@"):
-            break
-        # Attribute annotation: name: Type or name: Type = value
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*:", stripped):
-            header_lines.append("    " + stripped)
-            cur_text = "\n".join(header_lines)
-            if count_tokens(cur_text) >= CLASS_HEADER_BUDGET:
-                header_lines.append("    # ... more fields")
+    if lang == "python":
+        for line in lines[1:]:
+            stripped = line.strip()
+            if stripped.startswith("def ") or stripped.startswith("async def ") or stripped.startswith("class "):
                 break
+            if stripped.startswith("@"):
+                break
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*:", stripped):
+                header_lines.append("    " + stripped)
+                if count_tokens("\n".join(header_lines)) >= CLASS_HEADER_BUDGET:
+                    header_lines.append("    # ... more fields")
+                    break
+
+    elif lang == "java":
+        # Collect field declarations (lines with access modifier that end with ;, no parens)
+        for line in lines[1:]:
+            stripped = line.strip()
+            if not stripped or stripped in ("{", "}"):
+                continue
+            # Stop at method/constructor: has parentheses
+            if re.search(r"\(", stripped) and not stripped.endswith(";"):
+                continue
+            if re.match(r"(public|private|protected|static|final|transient)\s", stripped) and "(" not in stripped and stripped.endswith(";"):
+                header_lines.append("    " + stripped)
+                if count_tokens("\n".join(header_lines)) >= CLASS_HEADER_BUDGET:
+                    header_lines.append("    // ... more fields")
+                    break
+
+    elif lang == "cpp":
+        for line in lines[1:]:
+            stripped = line.strip()
+            if not stripped or stripped in ("{", "}", "public:", "private:", "protected:"):
+                continue
+            # Field declarations: end with ; and no parens (to exclude method decls)
+            if stripped.endswith(";") and "(" not in stripped and not stripped.startswith("//"):
+                header_lines.append("    " + stripped)
+                if count_tokens("\n".join(header_lines)) >= CLASS_HEADER_BUDGET:
+                    header_lines.append("    // ... more fields")
+                    break
 
     return "\n".join(header_lines)
 
@@ -141,18 +177,32 @@ def _build_class_header(parent_class_qn: str, unit_by_name: dict[str, dict]) -> 
 # Sub-chunking
 # ---------------------------------------------------------------------------
 
-def _get_statement_boundaries(body_text: str) -> list[int]:
+def _get_statement_boundaries(body_text: str, language: str = "python") -> list[int]:
     """Return list of character positions of statement-end boundaries in body_text."""
-    parser = _get_parser()
+    if language == "json":
+        return []
+
+    if language == "python":
+        block_types = ("block", "module")
+        skip_types = frozenset({"{", "}", ":", "\n", "comment"})
+    elif language == "java":
+        block_types = ("block",)
+        skip_types = frozenset({"{", "}", ";", "\n", "line_comment", "block_comment"})
+    elif language == "cpp":
+        block_types = ("compound_statement",)
+        skip_types = frozenset({"{", "}", ";", "\n", "comment"})
+    else:
+        return []
+
+    parser = _get_parser(language)
     source = body_text.encode("utf-8")
     tree = parser.parse(source)
 
     boundaries = []
     root = tree.root_node
 
-    # Find the block (function body) or just use top-level children
     def find_block(node):
-        if node.type in ("block", "module"):
+        if node.type in block_types:
             return node
         for child in node.children:
             result = find_block(child)
@@ -163,7 +213,7 @@ def _get_statement_boundaries(body_text: str) -> list[int]:
     block = find_block(root)
     if block:
         for stmt in block.children:
-            if stmt.type not in ("{", "}", ":", "\n", "comment"):
+            if stmt.type not in skip_types:
                 boundaries.append(stmt.end_byte)
 
     return boundaries
@@ -192,7 +242,8 @@ def _sub_chunk(
     if header_end == -1:
         header_end = 0
 
-    stmt_boundaries_in_body = _get_statement_boundaries(body_text)
+    lang = parent_unit.get("language", "python")
+    stmt_boundaries_in_body = _get_statement_boundaries(body_text, lang)
     stmt_boundaries = sorted(set(
         [header_end + b for b in stmt_boundaries_in_body] + [len(chunk_text)]
     ))
@@ -301,6 +352,8 @@ def _sub_chunk(
         chunk_records.append({
             "chunk_id": sub_qn,
             "parent_qn": parent_qn,
+            "logical_name": parent_unit.get("logical_name", parent_qn),
+            "docstring": parent_unit.get("docstring"),
             "chunk_index": i,
             "chunk_text": window_text,
             "file_path": parent_unit["file"],
@@ -323,10 +376,11 @@ def _sub_chunk(
 def _assemble_chunk(unit: dict, unit_by_name: dict[str, dict], conn: sqlite3.Connection) -> str:
     qn = unit["qualified_name"]
     nt = unit["node_type"]
+    lang = unit.get("language", "python")
     loc = f"{unit['file']}:{unit['start_line']}-{unit['end_line']}"
     header = f"# {qn}\n# {nt} | {loc}\n"
 
-    body_text = _replace_long_strings(unit.get("body_text", ""))
+    body_text = _replace_long_strings(unit.get("body_text", ""), lang)
 
     if nt in ("method", "static_method", "class_method", "constructor", "destructor",
                "abstract_method", "async_method", "operator_overload", "generator", "property"):
@@ -340,7 +394,7 @@ def _assemble_chunk(unit: dict, unit_by_name: dict[str, dict], conn: sqlite3.Con
     elif nt in ("function", "async_function", "inner_function", "lambda_assignment"):
         return f"{header}\n{body_text}"
 
-    elif nt in ("class", "abstract_class", "nested_class"):
+    elif nt in ("class", "abstract_class", "nested_class", "interface", "enum"):
         return _assemble_class_skeleton(unit, unit_by_name, conn, header)
 
     else:
@@ -353,6 +407,7 @@ def _assemble_class_skeleton(
     conn: sqlite3.Connection,
     header: str,
 ) -> str:
+    lang = unit.get("language", "python")
     body_lines = unit.get("body_text", "").split("\n")
     class_decl = body_lines[0] if body_lines else f"class {unit['name']}:"
 
@@ -360,15 +415,36 @@ def _assemble_class_skeleton(
 
     # Docstring
     if unit.get("docstring"):
-        lines.append(f'    """{unit["docstring"]}"""')
+        doc_first = unit["docstring"].split("\n")[0]
+        if lang == "python":
+            lines.append(f'    """{doc_first}"""')
+        else:
+            lines.append(f"    /** {doc_first} */")
 
-    # Class-level attributes (up to first def/class)
-    for line in body_lines[1:]:
-        stripped = line.strip()
-        if stripped.startswith("def ") or stripped.startswith("async def ") or stripped.startswith("class ") or stripped.startswith("@"):
-            break
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*:", stripped) and "def " not in stripped:
-            lines.append("    " + stripped)
+    # Language-specific class-level attribute scanning
+    if lang == "python":
+        for line in body_lines[1:]:
+            stripped = line.strip()
+            if stripped.startswith("def ") or stripped.startswith("async def ") or stripped.startswith("class ") or stripped.startswith("@"):
+                break
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*:", stripped) and "def " not in stripped:
+                lines.append("    " + stripped)
+
+    elif lang == "java":
+        for line in body_lines[1:]:
+            stripped = line.strip()
+            if not stripped or stripped in ("{", "}"):
+                continue
+            if re.match(r"(public|private|protected|static|final)\s", stripped) and "(" not in stripped and stripped.endswith(";"):
+                lines.append("    " + stripped)
+
+    elif lang == "cpp":
+        for line in body_lines[1:]:
+            stripped = line.strip()
+            if not stripped or stripped in ("{", "}", "public:", "private:", "protected:"):
+                continue
+            if stripped.endswith(";") and "(" not in stripped and not stripped.startswith("//"):
+                lines.append("    " + stripped)
 
     # Method stubs from graph
     if conn is not None:
@@ -381,15 +457,31 @@ def _assemble_class_skeleton(
                     """SELECT n.qualified_name, n.node_type FROM edges e
                        JOIN nodes n ON e.to_id = n.id
                        WHERE e.from_id=? AND e.edge_type='CONTAINS'
-                       AND n.node_type NOT IN ('class','abstract_class','nested_class','module')
+                       AND n.node_type NOT IN ('class','abstract_class','nested_class','interface','enum','module')
                        ORDER BY n.start_line""",
                     (uid[0],)
                 ).fetchall()
                 for m in methods:
                     munit = unit_by_name.get(m[0])
                     if munit:
-                        sig = munit.get("signature") or "(self)"
-                        lines.append(f"    def {munit['name']}{sig}: ...")
+                        sig = munit.get("signature") or ""
+                        name = munit["name"]
+                        if lang == "python":
+                            if not sig:
+                                sig = "(self)"
+                            lines.append(f"    def {name}{sig}: ...")
+                        elif lang == "java":
+                            if sig:
+                                lines.append(f"    {sig} {{ ... }}")
+                            else:
+                                lines.append(f"    {name}() {{ ... }}")
+                        elif lang == "cpp":
+                            if sig:
+                                lines.append(f"    {sig};")
+                            else:
+                                lines.append(f"    {name}();")
+                        else:
+                            lines.append(f"    {name}(...)")
         except Exception:
             pass
 
@@ -404,12 +496,22 @@ def build_chunks(
     data_dir: str,
     units: list[dict],
     graph_db_path: str,
+    context_units: list[dict] | None = None,
 ) -> list[dict]:
+    """
+    Build chunks for `units` (e.g. just the files re-extracted in an
+    incremental update). `context_units`, if given, is the FULL known unit
+    set (existing + new) used only to resolve cross-file references — e.g.
+    a method's class-header context when the class itself lives in an
+    unchanged sibling file. Defaults to `units` when not given (the full-index
+    case, where they're the same set anyway).
+    """
     conn = sqlite3.connect(graph_db_path, check_same_thread=False)
     conn.execute("PRAGMA journal_mode=WAL")
 
     # Pre-build lookup
-    unit_by_name: dict[str, dict] = {u["qualified_name"]: u for u in units}
+    lookup_units = context_units if context_units is not None else units
+    unit_by_name: dict[str, dict] = {u["qualified_name"]: u for u in lookup_units}
 
     # Known units from graph (for sub-chunk node insertion)
     known_units: dict[str, int] = {}
@@ -431,6 +533,8 @@ def build_chunks(
             chunk_records.append({
                 "chunk_id": unit["qualified_name"],
                 "parent_qn": unit["qualified_name"],
+                "logical_name": unit.get("logical_name", unit["qualified_name"]),
+                "docstring": unit.get("docstring"),
                 "chunk_index": 0,
                 "chunk_text": chunk_text,
                 "file_path": unit["file"],
@@ -446,12 +550,25 @@ def build_chunks(
 
     conn.close()
 
-    # Save chunk_index.json
+    # Save chunk_index.json — merge with whatever's already on disk instead
+    # of overwriting it. An incremental update calls this with only the
+    # re-extracted files' units; without merging, every other file's
+    # already-indexed chunks would be silently discarded.
     os.makedirs(data_dir, exist_ok=True)
     tmp_path = os.path.join(data_dir, "chunk_index.json.tmp")
     out_path = os.path.join(data_dir, "chunk_index.json")
+
+    regenerated_files = {u["file"] for u in units}
+    existing_chunks: list[dict] = []
+    if os.path.exists(out_path):
+        with open(out_path, "r", encoding="utf-8") as f:
+            existing_chunks = json.load(f)
+    merged_chunks = [
+        c for c in existing_chunks if c.get("file_path") not in regenerated_files
+    ] + chunk_records
+
     with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(chunk_records, f, indent=2)
+        json.dump(merged_chunks, f, indent=2)
     os.replace(tmp_path, out_path)
 
     return chunk_records

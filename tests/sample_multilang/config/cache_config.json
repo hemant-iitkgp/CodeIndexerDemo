@@ -1,0 +1,14 @@
+{
+  "capacity": 10000,
+  "eviction_strategy": "ml_predicted",
+  "ttl_seconds": 3600,
+  "enable_persistence": true,
+  "ml_model_path": "models/eviction_v2.pkl",
+  "shards": 4,
+  "replication_factor": 2,
+  "metrics": {
+    "enabled": true,
+    "port": 9090,
+    "export_interval_seconds": 15
+  }
+}

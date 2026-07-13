@@ -5,11 +5,10 @@ import threading
 import datetime
 
 from indexer.discovery import discover_repo
-from indexer.extractor import extract_repo, save_extraction
-from indexer.graph_builder import build_graph, delete_module_nodes, get_connection, _file_to_module
+from indexer.extractor import extract_repo, save_extraction, resolve_duplicate_qualified_names
+from indexer.graph_builder import build_graph, delete_file_nodes, get_connection
 from indexer.chunker import build_chunks
 from indexer.embedder import build_embeddings, MODEL_NAME
-
 
 def _repo_hash(repo_path: str) -> str:
     path = os.path.abspath(repo_path)
@@ -99,10 +98,11 @@ class IndexManager:
 
                 # Phase 2
                 units, call_sites, import_maps = extract_repo(repo_path, checksums)
+                units, call_sites, links = resolve_duplicate_qualified_names(units, call_sites)
                 save_extraction(data_dir, units, call_sites, import_maps)
 
                 # Phase 3
-                graph_db = build_graph(data_dir, units, call_sites, import_maps, repo_path)
+                graph_db = build_graph(data_dir, units, call_sites, import_maps, repo_path, links=links)
 
                 # Phase 4
                 chunks = build_chunks(data_dir, units, graph_db)
@@ -180,12 +180,14 @@ class IndexManager:
                 "code_units", metadata={"hnsw:space": "cosine"}
             )
 
-        # Delete removed/changed files from graph and chroma
+        # Delete removed/changed files from graph and chroma — by file path,
+        # not module name. C++ header/source pairs share one module string
+        # (module names are extension-stripped), so deleting by module would
+        # wipe out an unchanged sibling file's nodes too.
         for rel in deleted + changed:
-            module_name = _file_to_module(rel)
-            delete_module_nodes(conn, module_name)
+            delete_file_nodes(conn, rel)
             try:
-                collection.delete(where={"module": module_name})
+                collection.delete(where={"file": rel})
             except Exception:
                 pass
 
@@ -215,16 +217,30 @@ class IndexManager:
             else:
                 existing_call_sites = []
 
-            changed_modules = {_file_to_module(rel) for rel in files_to_reindex}
-            merged_units = [u for u in existing_units if u["module"] not in changed_modules] + new_units
+            # Drop existing units/call-sites belonging to a file being
+            # re-extracted or deleted — by file path, not module name. C++
+            # header/source pairs share one module string (module names are
+            # extension-stripped), so filtering by module would also drop
+            # the unchanged sibling file's data. Call sites carry their own
+            # "file" field directly, so this doesn't need the old
+            # caller-string-prefix guessing (which also broke once "caller"
+            # became a file-prefixed qualified_name instead of a bare one).
+            files_to_drop = set(files_to_reindex) | set(deleted)
+            merged_units = [u for u in existing_units if u["file"] not in files_to_drop] + new_units
             merged_call_sites = [
-                s for s in existing_call_sites
-                if not any(
-                    s["caller"] == m or s["caller"].startswith(m + ".")
-                    for m in changed_modules
-                )
+                s for s in existing_call_sites if s.get("file") not in files_to_drop
             ] + new_call_sites
             merged_import_maps = {**existing_import_maps, **new_import_maps}
+
+            # Reconcile over the FULL merged set (existing + new) so a
+            # declaration/definition pair split across an unchanged sibling
+            # file is still recognized — new_units' dicts are mutated in
+            # place, so the reference below stays in sync with merged_units.
+            # merged_call_sites is remapped in place the same way (existing,
+            # already-remapped sites are left untouched, idempotently).
+            merged_units, merged_call_sites, links = resolve_duplicate_qualified_names(
+                merged_units, merged_call_sites
+            )
 
             save_extraction(data_dir, merged_units, merged_call_sites, merged_import_maps)
 
@@ -234,10 +250,12 @@ class IndexManager:
             _create_schema(rebuild_conn)
             rebuild_conn.close()
 
-            build_graph(data_dir, new_units, new_call_sites, new_import_maps, repo_path)
+            build_graph(data_dir, new_units, new_call_sites, new_import_maps, repo_path, links=links)
 
-            # Build and embed new chunks only
-            new_chunks = build_chunks(data_dir, new_units, graph_db)
+            # Build and embed new chunks only, but resolve cross-file context
+            # (e.g. a method's class defined in an unchanged sibling file)
+            # against the full merged unit set.
+            new_chunks = build_chunks(data_dir, new_units, graph_db, context_units=merged_units)
             build_embeddings(data_dir, new_chunks, recreate=False)
 
         # Update state — count units from merged extraction list (consistent with full index)
